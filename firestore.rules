@@ -1,0 +1,668 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default-deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'gugamilani940@gmail.com';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidHexColor(val) {
+      return val is string && val.size() == 7 && val.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidGenerativeMechanism(gm) {
+      return gm is map
+        && gm.keys().hasAll([
+          'simTitle',
+          'interactionMode',
+          'targetCompartment',
+          'ligandForm',
+          'fluxDirection',
+          'ligandShortTag',
+          'targetShortLabel',
+          'cofactorOrPartner',
+          'fluxSpeciesLabel',
+          'downstreamNodeLabel',
+          'outcomeBanner',
+          'stage1Label',
+          'stage2Label',
+          'stage3Label',
+          'primaryColorHex',
+          'secondaryColorHex'
+        ])
+        && gm.keys().hasOnly([
+          'simTitle',
+          'interactionMode',
+          'targetCompartment',
+          'ligandForm',
+          'fluxDirection',
+          'ligandShortTag',
+          'targetShortLabel',
+          'cofactorOrPartner',
+          'fluxSpeciesLabel',
+          'downstreamNodeLabel',
+          'outcomeBanner',
+          'stage1Label',
+          'stage2Label',
+          'stage3Label',
+          'primaryColorHex',
+          'secondaryColorHex'
+        ])
+        && isValidString(gm.simTitle, 1, 120)
+        && isValidString(gm.interactionMode, 1, 40)
+        && gm.interactionMode in [
+          'ENZYME_INHIBITION',
+          'COVALENT_LOCK',
+          'RECEPTOR_AGONISM',
+          'RECEPTOR_ANTAGONISM',
+          'CHANNEL_BLOCKER',
+          'CHANNEL_OPENER',
+          'TRANSPORTER_INHIBITION',
+          'NUCLEAR_TRANSCRIPTION',
+          'RIBOSOME_ARREST',
+          'DNA_RNA_DISRUPTION',
+          'MEMBRANE_PORATION',
+          'REDOX_ROS_BURST',
+          'BIOLOGIC_NEUTRALIZATION'
+        ]
+        && isValidString(gm.targetCompartment, 1, 30)
+        && gm.targetCompartment in [
+          'EXTRACELLULAR',
+          'MEMBRANE',
+          'CYTOSOL',
+          'MITOCHONDRIA',
+          'RIBOSOME_ER',
+          'NUCLEUS'
+        ]
+        && isValidString(gm.ligandForm, 1, 30)
+        && gm.ligandForm in [
+          'SMALL_MOLECULE',
+          'PRODRUG_ACTIVATED',
+          'BIOLOGIC_Y',
+          'PEPTIDE_HELIX'
+        ]
+        && isValidString(gm.fluxDirection, 1, 24)
+        && gm.fluxDirection in [
+          'BLOCKED',
+          'INFLUX',
+          'EFFLUX',
+          'CASCADE_UP',
+          'CASCADE_DOWN'
+        ]
+        && isValidString(gm.ligandShortTag, 1, 24)
+        && isValidString(gm.targetShortLabel, 1, 48)
+        && isValidString(gm.cofactorOrPartner, 0, 60)
+        && isValidString(gm.fluxSpeciesLabel, 1, 44)
+        && isValidString(gm.downstreamNodeLabel, 1, 60)
+        && isValidString(gm.outcomeBanner, 1, 80)
+        && isValidString(gm.stage1Label, 1, 48)
+        && isValidString(gm.stage2Label, 1, 48)
+        && isValidString(gm.stage3Label, 1, 48)
+        && isValidHexColor(gm.primaryColorHex)
+        && isValidHexColor(gm.secondaryColorHex);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'googleLinked',
+          'googleEmail',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'googleLinked',
+          'googleEmail',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidString(data.displayName, 0, 120)
+        && isValidString(data.email, 3, 254)
+        && data.googleLinked is bool
+        && isValidString(data.googleEmail, 0, 254)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomDrug(data, userId, drugId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'name',
+          'drugBankId',
+          'isFeaturedDocDrug',
+          'isAiGenerated',
+          'therapeuticArea',
+          'antimicrobialSubtype',
+          'drugClass',
+          'primaryOrgan',
+          'targetCellType',
+          'route',
+          'bioavailabilityPercent',
+          'tmaxHours',
+          'halfLifeHours',
+          'vdLiters',
+          'proteinBindingPercent',
+          'clearanceRoute',
+          'molecularTarget',
+          'mechanismOfAction',
+          'chemicalReaction',
+          'cellularEffect',
+          'phase1Pathway',
+          'phase1Reaction',
+          'phase2Pathway',
+          'phase2Reaction',
+          'cypRole',
+          'activeMetabolites',
+          'biliaryRenalSplit',
+          'clinicalIndications',
+          'interactionsAndToxicity',
+          'createdAtMillis',
+          'molecularFormula',
+          'cellBiochemSteps',
+          'drugBankSourceNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'name',
+          'drugBankId',
+          'isFeaturedDocDrug',
+          'isAiGenerated',
+          'therapeuticArea',
+          'antimicrobialSubtype',
+          'drugClass',
+          'primaryOrgan',
+          'targetCellType',
+          'route',
+          'bioavailabilityPercent',
+          'tmaxHours',
+          'halfLifeHours',
+          'vdLiters',
+          'proteinBindingPercent',
+          'clearanceRoute',
+          'molecularTarget',
+          'mechanismOfAction',
+          'chemicalReaction',
+          'cellularEffect',
+          'phase1Pathway',
+          'phase1Reaction',
+          'phase2Pathway',
+          'phase2Reaction',
+          'cypRole',
+          'activeMetabolites',
+          'biliaryRenalSplit',
+          'clinicalIndications',
+          'interactionsAndToxicity',
+          'createdAtMillis',
+          'molecularFormula',
+          'cellBiochemSteps',
+          'drugBankSourceNote',
+          'generativeMechanism',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == drugId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidString(data.name, 1, 160)
+        && isValidString(data.drugBankId, 1, 40)
+        && data.isFeaturedDocDrug is bool
+        && data.isFeaturedDocDrug == false
+        && data.isAiGenerated is bool
+        && data.isAiGenerated == true
+        && isValidString(data.therapeuticArea, 1, 60)
+        && isValidString(data.antimicrobialSubtype, 1, 60)
+        && isValidString(data.drugClass, 0, 180)
+        && isValidString(data.primaryOrgan, 1, 60)
+        && isValidString(data.targetCellType, 1, 60)
+        && isValidString(data.route, 0, 80)
+        && (data.bioavailabilityPercent is int || data.bioavailabilityPercent is float)
+        && data.bioavailabilityPercent >= 0
+        && data.bioavailabilityPercent <= 100
+        && (data.tmaxHours is int || data.tmaxHours is float)
+        && data.tmaxHours >= 0
+        && data.tmaxHours <= 1000
+        && (data.halfLifeHours is int || data.halfLifeHours is float)
+        && data.halfLifeHours >= 0
+        && data.halfLifeHours <= 10000
+        && (data.vdLiters is int || data.vdLiters is float)
+        && data.vdLiters >= 0
+        && data.vdLiters <= 100000
+        && (data.proteinBindingPercent is int || data.proteinBindingPercent is float)
+        && data.proteinBindingPercent >= 0
+        && data.proteinBindingPercent <= 100
+        && isValidString(data.clearanceRoute, 0, 240)
+        && isValidString(data.molecularTarget, 0, 300)
+        && isValidString(data.mechanismOfAction, 0, 2500)
+        && isValidString(data.chemicalReaction, 0, 1000)
+        && isValidString(data.cellularEffect, 0, 1500)
+        && isValidString(data.phase1Pathway, 0, 400)
+        && isValidString(data.phase1Reaction, 0, 1000)
+        && isValidString(data.phase2Pathway, 0, 400)
+        && isValidString(data.phase2Reaction, 0, 1000)
+        && isValidString(data.cypRole, 0, 500)
+        && isValidString(data.activeMetabolites, 0, 600)
+        && isValidString(data.biliaryRenalSplit, 0, 300)
+        && isValidString(data.clinicalIndications, 0, 2000)
+        && isValidString(data.interactionsAndToxicity, 0, 2000)
+        && (data.createdAtMillis is int || data.createdAtMillis is float)
+        && data.createdAtMillis >= 0
+        && isValidString(data.molecularFormula, 0, 120)
+        && isValidString(data.cellBiochemSteps, 0, 2000)
+        && isValidString(data.drugBankSourceNote, 0, 300)
+        && (!('generativeMechanism' in data) || isValidGenerativeMechanism(data.generativeMechanism))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserFavorite(data, userId, drugId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'drugName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'drugName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == drugId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidString(data.drugName, 1, 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudyNote(data, userId, drugId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'drugName',
+          'studyTag',
+          'content',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'drugName',
+          'studyTag',
+          'content',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == drugId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidString(data.drugName, 1, 160)
+        && isValidString(data.studyTag, 1, 20)
+        && data.studyTag in ['GERAL', 'PROVA', 'PLANTAO', 'REVISAR']
+        && isValidString(data.content, 0, 4000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedSimulation(data, userId, simulationId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'title',
+          'primaryDrugId',
+          'primaryDrugName',
+          'secondaryDrugId',
+          'secondaryDrugName',
+          'doseFactor',
+          'regimenMode',
+          'patientProfile',
+          'cypModulator',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'title',
+          'primaryDrugId',
+          'primaryDrugName',
+          'secondaryDrugId',
+          'secondaryDrugName',
+          'doseFactor',
+          'regimenMode',
+          'patientProfile',
+          'cypModulator',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == simulationId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidString(data.title, 1, 120)
+        && isValidId(data.primaryDrugId)
+        && isValidString(data.primaryDrugName, 1, 160)
+        && isValidString(data.secondaryDrugId, 0, 128)
+        && (data.secondaryDrugId == '' || isValidId(data.secondaryDrugId))
+        && isValidString(data.secondaryDrugName, 0, 160)
+        && (data.doseFactor is int || data.doseFactor is float)
+        && data.doseFactor >= 0.25
+        && data.doseFactor <= 4.0
+        && isValidString(data.regimenMode, 1, 20)
+        && data.regimenMode in ['SINGLE', 'MULTI_12H', 'MULTI_24H']
+        && isValidString(data.patientProfile, 1, 24)
+        && data.patientProfile in ['NORMAL', 'RENAL_MOD', 'HEPATIC_MOD', 'ELDERLY']
+        && isValidString(data.cypModulator, 1, 20)
+        && data.cypModulator in ['NORMAL', 'INHIBITOR', 'INDUCER']
+        && isValidString(data.notes, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /users/{userId} (PII Isolated, Owner-Only + Verified Admin Read) ---
+    match /users/{userId} {
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'email',
+          'googleLinked',
+          'googleEmail',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      // --- Subcollection: /users/{userId}/customDrugs/{drugId} ---
+      match /customDrugs/{drugId} {
+        allow get: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(drugId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+
+        allow list: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(drugId)
+          && isValidCustomDrug(incoming(), userId, drugId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(drugId)
+          && isValidCustomDrug(incoming(), userId, drugId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'drugBankId',
+            'therapeuticArea',
+            'antimicrobialSubtype',
+            'drugClass',
+            'primaryOrgan',
+            'targetCellType',
+            'route',
+            'bioavailabilityPercent',
+            'tmaxHours',
+            'halfLifeHours',
+            'vdLiters',
+            'proteinBindingPercent',
+            'clearanceRoute',
+            'molecularTarget',
+            'mechanismOfAction',
+            'chemicalReaction',
+            'cellularEffect',
+            'phase1Pathway',
+            'phase1Reaction',
+            'phase2Pathway',
+            'phase2Reaction',
+            'cypRole',
+            'activeMetabolites',
+            'biliaryRenalSplit',
+            'clinicalIndications',
+            'interactionsAndToxicity',
+            'molecularFormula',
+            'cellBiochemSteps',
+            'drugBankSourceNote',
+            'generativeMechanism',
+            'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(drugId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // --- Subcollection: /users/{userId}/favorites/{drugId} ---
+      match /favorites/{drugId} {
+        allow get: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(drugId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+
+        allow list: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(drugId)
+          && isValidUserFavorite(incoming(), userId, drugId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(drugId)
+          && isValidUserFavorite(incoming(), userId, drugId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'drugName',
+            'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(drugId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // --- Subcollection: /users/{userId}/studyNotes/{drugId} ---
+      match /studyNotes/{drugId} {
+        allow get: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(drugId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+
+        allow list: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(drugId)
+          && isValidStudyNote(incoming(), userId, drugId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(drugId)
+          && isValidStudyNote(incoming(), userId, drugId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'drugName',
+            'studyTag',
+            'content',
+            'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(drugId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // --- Subcollection: /users/{userId}/simulations/{simulationId} ---
+      match /simulations/{simulationId} {
+        allow get: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(simulationId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+
+        allow list: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(simulationId)
+          && isValidSavedSimulation(incoming(), userId, simulationId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(simulationId)
+          && isValidSavedSimulation(incoming(), userId, simulationId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'primaryDrugId',
+            'primaryDrugName',
+            'secondaryDrugId',
+            'secondaryDrugName',
+            'doseFactor',
+            'regimenMode',
+            'patientProfile',
+            'cypModulator',
+            'notes',
+            'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(simulationId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "PharmaSim",
+  "description": "Simulador interativo de farmacologia com corpo humano virtual PK, 12 alvos celulares, hepatocito bioquimico, tabela comparativa de mais de 100 farmacos e adicao via IA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

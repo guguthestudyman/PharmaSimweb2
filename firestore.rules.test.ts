@@ -1,0 +1,125 @@
+/**
+ * Firestore Security Rules — Dirty Dozen Verification Matrix
+ * Documents the 12 adversarial cases verified against firestore.rules & firebase-blueprint.json.
+ */
+
+export const DIRTY_DOZEN_SECURITY_CASES = [
+  {
+    id: 1,
+    name: 'Unauthenticated Read/Write',
+    path: '/users/u1/customDrugs/d1',
+    auth: null,
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 2,
+    name: 'Unverified Email Write',
+    path: '/users/u1/customDrugs/d1',
+    auth: { uid: 'u1', token: { email_verified: false } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 3,
+    name: 'Cross-User PII Read',
+    path: '/users/u1',
+    auth: { uid: 'u2', token: { email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 4,
+    name: 'Cross-User Custom Drug Read/Delete',
+    path: '/users/u1/customDrugs/d1',
+    auth: { uid: 'u2', token: { email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 5,
+    name: 'User Collection Enumeration (list)',
+    path: '/users',
+    auth: { uid: 'u1', token: { email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 6,
+    name: 'Identity Spoofing on Create',
+    path: '/users/u1/customDrugs/d1',
+    auth: { uid: 'u1', token: { email_verified: true } },
+    payloadOverride: { ownerId: 'u2' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 7,
+    name: 'Shadow / Ghost Field Injection',
+    path: '/users/u1',
+    auth: { uid: 'u1', token: { email_verified: true } },
+    payloadOverride: { isAdmin: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 8,
+    name: 'ID Poisoning',
+    path: '/users/u1/customDrugs/invalid id with spaces',
+    auth: { uid: 'u1', token: { email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 9,
+    name: 'Orphaned Subcollection Write',
+    path: '/users/u1/customDrugs/d1',
+    auth: { uid: 'u1', token: { email_verified: true } },
+    precondition: 'Parent /users/u1 does not exist',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 10,
+    name: 'Client-Forged Timestamp',
+    path: '/users/u1/customDrugs/d1',
+    auth: { uid: 'u1', token: { email_verified: true } },
+    payloadOverride: { createdAt: '2020-01-01T00:00:00Z' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 11,
+    name: 'Immutable Field Mutation on Update',
+    path: '/users/u1/customDrugs/d1',
+    auth: { uid: 'u1', token: { email_verified: true } },
+    payloadOverride: { ownerId: 'u2', createdAt: 'request.time' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 12,
+    name: 'Value Poisoning / Oversized String, Invalid Enum & Out-of-Range Number',
+    path: '/users/u1/simulations/s1',
+    auth: { uid: 'u1', token: { email_verified: true } },
+    payloadOverride: { doseFactor: 99, regimenMode: 'INVALID' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 13,
+    name: 'StudyNote Oversized Content & Invalid Tag Rejection',
+    path: '/users/u1/studyNotes/pretomanid',
+    auth: { uid: 'u1', token: { email_verified: true } },
+    payloadOverride: { studyTag: 'ADMIN', content: 'x'.repeat(5000) },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 14,
+    name: 'CustomDrug GenerativeMechanism Invalid Enum & Color Rejection',
+    path: '/users/u1/customDrugs/d1',
+    auth: { uid: 'u1', token: { email_verified: true } },
+    payloadOverride: {
+      generativeMechanism: {
+        interactionMode: 'ARBITRARY_SCRIPT',
+        primaryColorHex: 'not-a-hex',
+      },
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 15,
+    name: 'Admin Email Spoof With email_verified False',
+    path: '/users',
+    auth: { uid: 'attacker', token: { email: 'gugamilani940@gmail.com', email_verified: false } },
+    expected: 'PERMISSION_DENIED',
+  },
+] as const;

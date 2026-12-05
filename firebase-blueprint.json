@@ -1,0 +1,551 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile linking email/password account and Google email verification state.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "googleLinked": {
+          "type": "boolean"
+        },
+        "googleEmail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "googleLinked",
+        "googleEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomDrug": {
+      "title": "CustomDrug",
+      "description": "User-owned pharmacological entity synthesized via DrugBank + Gemini and saved privately per user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "drugBankId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "isFeaturedDocDrug": {
+          "type": "boolean"
+        },
+        "isAiGenerated": {
+          "type": "boolean"
+        },
+        "therapeuticArea": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "antimicrobialSubtype": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "drugClass": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "primaryOrgan": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "targetCellType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "route": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "bioavailabilityPercent": {
+          "type": "number"
+        },
+        "tmaxHours": {
+          "type": "number"
+        },
+        "halfLifeHours": {
+          "type": "number"
+        },
+        "vdLiters": {
+          "type": "number"
+        },
+        "proteinBindingPercent": {
+          "type": "number"
+        },
+        "clearanceRoute": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "molecularTarget": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "mechanismOfAction": {
+          "type": "string",
+          "maxLength": 2500
+        },
+        "chemicalReaction": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "cellularEffect": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "phase1Pathway": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "phase1Reaction": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "phase2Pathway": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "phase2Reaction": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "cypRole": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "activeMetabolites": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "biliaryRenalSplit": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "clinicalIndications": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "interactionsAndToxicity": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "createdAtMillis": {
+          "type": "number"
+        },
+        "molecularFormula": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "cellBiochemSteps": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "drugBankSourceNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "generativeMechanism": {
+          "type": "object",
+          "description": "AI-generated bespoke molecular mechanism simulation parameters for Target Cells.",
+          "properties": {
+            "simTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "interactionMode": {
+              "type": "string",
+              "enum": [
+                "ENZYME_INHIBITION",
+                "COVALENT_LOCK",
+                "RECEPTOR_AGONISM",
+                "RECEPTOR_ANTAGONISM",
+                "CHANNEL_BLOCKER",
+                "CHANNEL_OPENER",
+                "TRANSPORTER_INHIBITION",
+                "NUCLEAR_TRANSCRIPTION",
+                "RIBOSOME_ARREST",
+                "DNA_RNA_DISRUPTION",
+                "MEMBRANE_PORATION",
+                "REDOX_ROS_BURST",
+                "BIOLOGIC_NEUTRALIZATION"
+              ]
+            },
+            "targetCompartment": {
+              "type": "string",
+              "enum": [
+                "EXTRACELLULAR",
+                "MEMBRANE",
+                "CYTOSOL",
+                "MITOCHONDRIA",
+                "RIBOSOME_ER",
+                "NUCLEUS"
+              ]
+            },
+            "ligandForm": {
+              "type": "string",
+              "enum": [
+                "SMALL_MOLECULE",
+                "PRODRUG_ACTIVATED",
+                "BIOLOGIC_Y",
+                "PEPTIDE_HELIX"
+              ]
+            },
+            "fluxDirection": {
+              "type": "string",
+              "enum": [
+                "BLOCKED",
+                "INFLUX",
+                "EFFLUX",
+                "CASCADE_UP",
+                "CASCADE_DOWN"
+              ]
+            },
+            "ligandShortTag": { "type": "string", "minLength": 1, "maxLength": 24 },
+            "targetShortLabel": { "type": "string", "minLength": 1, "maxLength": 48 },
+            "cofactorOrPartner": { "type": "string", "minLength": 0, "maxLength": 60 },
+            "fluxSpeciesLabel": { "type": "string", "minLength": 1, "maxLength": 44 },
+            "downstreamNodeLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+            "outcomeBanner": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "stage1Label": { "type": "string", "minLength": 1, "maxLength": 48 },
+            "stage2Label": { "type": "string", "minLength": 1, "maxLength": 48 },
+            "stage3Label": { "type": "string", "minLength": 1, "maxLength": 48 },
+            "primaryColorHex": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "secondaryColorHex": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[0-9A-Fa-f]{6}$" }
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "drugBankId",
+        "isFeaturedDocDrug",
+        "isAiGenerated",
+        "therapeuticArea",
+        "antimicrobialSubtype",
+        "drugClass",
+        "primaryOrgan",
+        "targetCellType",
+        "route",
+        "bioavailabilityPercent",
+        "tmaxHours",
+        "halfLifeHours",
+        "vdLiters",
+        "proteinBindingPercent",
+        "clearanceRoute",
+        "molecularTarget",
+        "mechanismOfAction",
+        "chemicalReaction",
+        "cellularEffect",
+        "phase1Pathway",
+        "phase1Reaction",
+        "phase2Pathway",
+        "phase2Reaction",
+        "cypRole",
+        "activeMetabolites",
+        "biliaryRenalSplit",
+        "clinicalIndications",
+        "interactionsAndToxicity",
+        "createdAtMillis",
+        "molecularFormula",
+        "cellBiochemSteps",
+        "drugBankSourceNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserFavorite": {
+      "title": "UserFavorite",
+      "description": "Bookmarked drug reference saved privately per authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "drugName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "drugName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "Personal pharmacology study note attached to a drug for exam or clinical rotation review.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "drugName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "studyTag": {
+          "type": "string",
+          "enum": [
+            "GERAL",
+            "PROVA",
+            "PLANTAO",
+            "REVISAR"
+          ],
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "content": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "drugName",
+        "studyTag",
+        "content",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedSimulation": {
+      "title": "SavedSimulation",
+      "description": "Saved PK simulation snapshot including dosing regimen, organ function preset, and optional comparator drug.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "primaryDrugId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "primaryDrugName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "secondaryDrugId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "secondaryDrugName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "doseFactor": {
+          "type": "number"
+        },
+        "regimenMode": {
+          "type": "string",
+          "enum": [
+            "SINGLE",
+            "MULTI_12H",
+            "MULTI_24H"
+          ],
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "patientProfile": {
+          "type": "string",
+          "enum": [
+            "NORMAL",
+            "RENAL_MOD",
+            "HEPATIC_MOD",
+            "ELDERLY"
+          ],
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "cypModulator": {
+          "type": "string",
+          "enum": [
+            "NORMAL",
+            "INHIBITOR",
+            "INDUCER"
+          ],
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "primaryDrugId",
+        "primaryDrugName",
+        "secondaryDrugId",
+        "secondaryDrugName",
+        "doseFactor",
+        "regimenMode",
+        "patientProfile",
+        "cypModulator",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user account profile storing verified email and Google account linking state."
+    },
+    "/users/{userId}/customDrugs/{drugId}": {
+      "schema": {
+        "$ref": "#/entities/CustomDrug"
+      },
+      "description": "Private subcollection of AI-generated or custom drugs belonging strictly to the owning verified user."
+    },
+    "/users/{userId}/favorites/{drugId}": {
+      "schema": {
+        "$ref": "#/entities/UserFavorite"
+      },
+      "description": "Private subcollection of favorite drug bookmarks owned by the verified user."
+    },
+    "/users/{userId}/studyNotes/{drugId}": {
+      "schema": {
+        "$ref": "#/entities/StudyNote"
+      },
+      "description": "Private subcollection of personal study notes keyed by drugId and owned by the verified user."
+    },
+    "/users/{userId}/simulations/{simulationId}": {
+      "schema": {
+        "$ref": "#/entities/SavedSimulation"
+      },
+      "description": "Private subcollection of saved PK simulation configurations owned by the verified user."
+    }
+  }
+}

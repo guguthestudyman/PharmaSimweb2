@@ -1,0 +1,137 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/assets/fonts/plus_jakarta_sans.ttf") format("truetype");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/assets/fonts/jetbrains_mono.ttf") format("truetype");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  --bg: #F8FAFC;
+  --surface: #FFFFFF;
+  --surface-variant: #F1F5F9;
+  --surface-elevated: #E2E8F0;
+  --outline: #CBD5E1;
+  --primary: #0284C7;
+  --on-primary: #FFFFFF;
+  --primary-container: #E0F2FE;
+  --on-primary-container: #0C4A6E;
+  --secondary: #059669;
+  --on-secondary: #FFFFFF;
+  --secondary-container: #D1FAE5;
+  --on-secondary-container: #064E3B;
+  --tertiary: #6D28D9;
+  --on-tertiary: #FFFFFF;
+  --tertiary-container: #EDE9FE;
+  --on-tertiary-container: #2E1065;
+  --ink: #0F172A;
+  --ink-muted: #475569;
+  --danger: #DC2626;
+  --amber: #D97706;
+}
+
+.dark {
+  --bg: #08101C;
+  --surface: #0F1B2D;
+  --surface-variant: #15253C;
+  --surface-elevated: #1C314E;
+  --outline: #233856;
+  --primary: #22D3EE;
+  --on-primary: #06131F;
+  --primary-container: #0B3A53;
+  --on-primary-container: #CFFAFE;
+  --secondary: #10B981;
+  --on-secondary: #042F22;
+  --secondary-container: #064E3B;
+  --on-secondary-container: #A7F3D0;
+  --tertiary: #A78BFA;
+  --on-tertiary: #1E103D;
+  --tertiary-container: #3B2769;
+  --on-tertiary-container: #EDE9FE;
+  --ink: #F1F5F9;
+  --ink-muted: #94A3B8;
+  --danger: #F87171;
+  --amber: #FBBF24;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-variant: var(--surface-variant);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-outline: var(--outline);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-primary-container: var(--primary-container);
+  --color-on-primary-container: var(--on-primary-container);
+  --color-secondary: var(--secondary);
+  --color-on-secondary: var(--on-secondary);
+  --color-secondary-container: var(--secondary-container);
+  --color-on-secondary-container: var(--on-secondary-container);
+  --color-tertiary: var(--tertiary);
+  --color-on-tertiary: var(--on-tertiary);
+  --color-tertiary-container: var(--tertiary-container);
+  --color-on-tertiary-container: var(--on-tertiary-container);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-danger: var(--danger);
+  --color-amber: var(--amber);
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  body {
+    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+    background-color: var(--bg);
+    color: var(--ink);
+  }
+
+  .dark body {
+    letter-spacing: 0.005em;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+    text-wrap: balance;
+  }
+
+  .font-mono-num {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--outline);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-muted);
+}

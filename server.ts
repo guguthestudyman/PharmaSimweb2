@@ -12,9 +12,9 @@ const __dirname = path.dirname(__filename);
 const isProd =
   process.env.NODE_ENV === 'production' || process.env.npm_lifecycle_event === 'start';
 const PORT = isProd ? Number(process.env.PORT) || 3000 : 3000;
-const PRIMARY_FIRST_CHUNK_TIMEOUT_MS = 15_000;
-const PRIMARY_TIMEOUT_MS = 26_000;
-const FALLBACK_TIMEOUT_MS = 30_000;
+const PRIMARY_FIRST_CHUNK_TIMEOUT_MS = 12_000;
+const PRIMARY_TIMEOUT_MS = 22_000;
+const FALLBACK_TIMEOUT_MS = 24_000;
 const MECHANISM_PRIMARY_TIMEOUT_MS = 16_000;
 
 const THERAPEUTIC_AREAS = [
@@ -132,14 +132,9 @@ interface DrugBankLookupResult {
   normalizedNameQuery: string;
   drugBankId: string;
   molecularFormula: string;
-  molecularWeight: string;
-  iupacName: string;
-  canonicalSmiles: string;
-  pubChemCid: string;
   drugBankTitle: string;
   drugBankExcerpt: string;
   drugBankDirectReachable: boolean;
-  pubChemReachable: boolean;
 }
 
 const DRUGBANK_ID_REGEX = /\bDB\d{5}\b/i;
@@ -167,7 +162,7 @@ async function fetchWithTimeout(url: string, timeoutMs: number): Promise<string 
       signal: controller.signal,
       headers: {
         'User-Agent': 'PharmaSimWeb/1.0 (Academic Pharmacology Simulator)',
-        Accept: 'application/json,text/html;q=0.9',
+        Accept: 'text/html,application/xhtml+xml;q=0.9',
       },
     });
     if (!res.ok) return null;
@@ -196,10 +191,17 @@ function parseDrugBankHtml(html: string) {
     .replace(/&#39;/g, "'")
     .replace(/\s+/g, ' ')
     .trim();
-  return { drugBankId, title, excerpt };
+  const formulaMatch = html.match(
+    /Chemical Formula<\/dt>\s*<dd[^>]*>([\s\S]*?)<\/dd>/i
+  );
+  const molecularFormula = (formulaMatch?.[1] ?? '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\s+/g, '')
+    .trim();
+  return { drugBankId, title, excerpt, molecularFormula };
 }
 
-async function lookupDrugBankAndPubChem(rawQuery: string): Promise<DrugBankLookupResult> {
+async function lookupDrugBank(rawQuery: string): Promise<DrugBankLookupResult> {
   const trimmed = rawQuery.trim();
   const embeddedDbId = extractDrugBankId(trimmed);
   const cleanName = stripDrugBankCodeFromQuery(trimmed);
@@ -208,15 +210,9 @@ async function lookupDrugBankAndPubChem(rawQuery: string): Promise<DrugBankLooku
     ? `https://go.drugbank.com/drugs/${encodeURIComponent(embeddedDbId)}`
     : `https://go.drugbank.com/unearth/q?searcher=drugs&query=${encodeURIComponent(cleanName)}`;
 
-  const pubChemEncoded = encodeURIComponent(cleanName);
-  const pubChemUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${pubChemEncoded}/property/MolecularFormula,MolecularWeight,IUPACName,CanonicalSMILES/JSON`;
+  const dbHtml = await fetchWithTimeout(dbUrl, 4_000);
 
-  const [dbHtml, pubChemJson] = await Promise.all([
-    fetchWithTimeout(dbUrl, 5_000),
-    cleanName ? fetchWithTimeout(pubChemUrl, 7_000) : Promise.resolve(null),
-  ]);
-
-  let dbParsed = { drugBankId: '', title: '', excerpt: '' };
+  let dbParsed = { drugBankId: '', title: '', excerpt: '', molecularFormula: '' };
   let dbReachable = false;
   if (dbHtml) {
     const parsed = parseDrugBankHtml(dbHtml);
@@ -229,85 +225,38 @@ async function lookupDrugBankAndPubChem(rawQuery: string): Promise<DrugBankLooku
     }
   }
 
-  let molecularFormula = '';
-  let molecularWeight = '';
-  let iupacName = '';
-  let canonicalSmiles = '';
-  let pubChemCid = '';
-  let pubChemReachable = false;
-
-  if (pubChemJson) {
-    try {
-      const parsed = JSON.parse(pubChemJson) as {
-        PropertyTable?: {
-          Properties?: Array<Record<string, unknown>>;
-        };
-      };
-      const props = parsed.PropertyTable?.Properties?.[0];
-      if (props) {
-        pubChemCid = props.CID != null ? String(props.CID) : '';
-        molecularFormula = typeof props.MolecularFormula === 'string' ? props.MolecularFormula : '';
-        molecularWeight = props.MolecularWeight != null ? String(props.MolecularWeight) : '';
-        iupacName = typeof props.IUPACName === 'string' ? props.IUPACName : '';
-        canonicalSmiles =
-          (typeof props.CanonicalSMILES === 'string' && props.CanonicalSMILES) ||
-          (typeof props.ConnectivitySMILES === 'string' && props.ConnectivitySMILES) ||
-          (typeof props.IsomericSMILES === 'string' && props.IsomericSMILES) ||
-          '';
-        pubChemReachable = Boolean(molecularFormula);
-      }
-    } catch {
-      // Ignore malformed JSON from external endpoint
-    }
-  }
-
   const resolvedDbId = dbParsed.drugBankId || embeddedDbId;
 
   return {
     originalQuery: trimmed,
     normalizedNameQuery: cleanName,
     drugBankId: resolvedDbId,
-    molecularFormula,
-    molecularWeight,
-    iupacName,
-    canonicalSmiles,
-    pubChemCid,
+    molecularFormula: dbParsed.molecularFormula,
     drugBankTitle: dbParsed.title,
     drugBankExcerpt: dbParsed.excerpt,
     drugBankDirectReachable: dbReachable,
-    pubChemReachable,
   };
 }
 
 function buildSourceBadge(lookup: DrugBankLookupResult): string {
-  const parts: string[] = [];
   if (lookup.drugBankDirectReachable && lookup.drugBankId) {
-    parts.push(`go.drugbank.com (${lookup.drugBankId})`);
-  } else if (lookup.drugBankId) {
-    parts.push(`DrugBank ID ${lookup.drugBankId}`);
+    return `go.drugbank.com (${lookup.drugBankId}) + Gemini AI`;
   }
-  if (lookup.pubChemReachable && lookup.molecularFormula) {
-    parts.push(`PubChem (${lookup.molecularFormula})`);
+  if (lookup.drugBankId) {
+    return `DrugBank (${lookup.drugBankId}) + Gemini AI`;
   }
-  if (parts.length === 0) {
-    return 'Base estruturada DrugBank + Gemini AI';
-  }
-  return `${parts.join(' • ')} + Gemini AI`;
+  return 'DrugBank + Gemini AI';
 }
 
 function buildPromptContext(lookup: DrugBankLookupResult): string {
-  const lines = ['DADOS RECUPERADOS DO BACKEND (DrugBank & PubChem):'];
+  const lines = ['DADOS DE REFERÊNCIA DO DRUGBANK (go.drugbank.com):'];
   if (lookup.drugBankId) lines.push(`- Código DrugBank detectado: ${lookup.drugBankId}`);
   if (lookup.drugBankTitle) lines.push(`- Título DrugBank: ${lookup.drugBankTitle}`);
   if (lookup.drugBankExcerpt) lines.push(`- Resumo DrugBank: ${lookup.drugBankExcerpt}`);
-  if (lookup.molecularFormula) lines.push(`- Fórmula Molecular: ${lookup.molecularFormula}`);
-  if (lookup.molecularWeight) lines.push(`- Massa Molar: ${lookup.molecularWeight} g/mol`);
-  if (lookup.iupacName) lines.push(`- Nome IUPAC: ${lookup.iupacName}`);
-  if (lookup.canonicalSmiles) lines.push(`- SMILES: ${lookup.canonicalSmiles}`);
-  if (lookup.pubChemCid) lines.push(`- PubChem CID: ${lookup.pubChemCid}`);
-  if (!lookup.drugBankDirectReachable && !lookup.pubChemReachable) {
+  if (lookup.molecularFormula) lines.push(`- Fórmula Molecular (DrugBank): ${lookup.molecularFormula}`);
+  if (!lookup.drugBankDirectReachable) {
     lines.push(
-      '- Consulta HTTP direta indisponível/protegida no momento; utilize o conhecimento curado do catálogo DrugBank (https://go.drugbank.com) para preencher todos os campos com rigor científico.'
+      '- Consulta HTTP direta protegida/indisponível no momento; utilize o conhecimento curado da ficha oficial do DrugBank (https://go.drugbank.com) para preencher código DB, fórmula molecular e todos os parâmetros PK/PD com rigor científico.'
     );
   }
   return lines.join('\n');
@@ -550,17 +499,19 @@ const DRUG_RESPONSE_SCHEMA = {
 };
 
 const SYSTEM_INSTRUCTION =
-  'Você é o motor farmacológico estruturado do PharmaSim, especialista sênior em Farmacologia Clínica, ' +
+  'Você é o motor farmacológico estruturado do PharmaSim (DrugBank + Gemini AI), especialista sênior em Farmacologia Clínica, ' +
   'Farmacocinética (PK), Farmacodinâmica (PD) e Bioquímica Hepática. ' +
-  'Sempre integre os dados reais recuperados do DrugBank (https://go.drugbank.com) e PubChem quando fornecidos, ' +
+  'Sempre utilize a ficha do DrugBank (https://go.drugbank.com) e os dados recuperados do DrugBank quando fornecidos, ' +
   `classifique corretamente o órgão-alvo em primaryOrgan (${VIRTUAL_ORGANS.join(', ')}) e o layout celular exclusivo em targetCellType (${TARGET_CELL_TYPES.join(', ')}), ` +
   'detalhe a cascata bioquímica intracelular em 3 etapas além das reações de Fase I e Fase II nos hepatócitos, e projete em generativeMechanism uma simulação molecular visual EXCLUSIVA para o mecanismo exato desse fármaco (nunca genérica da classe). ' +
   'Responda exclusivamente no esquema JSON em português técnico preciso.';
 
 function isTransientAiFailure(err: unknown): boolean {
   const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-  if (/\b(?:400|401|403)\b/.test(msg)) return false;
-  if (/\b(?:429|503|504)\b/.test(msg)) return true;
+  if (/\b(?:400|401|403)\b/.test(msg) || msg.includes('api_key_invalid') || msg.includes('permission_denied')) {
+    return false;
+  }
+  if (/\b(?:429|500|502|503|504)\b/.test(msg)) return true;
   if (msg.includes('timeout') || msg.includes('aborted')) return true;
   const phrases = [
     'unavailable',
@@ -572,6 +523,11 @@ function isTransientAiFailure(err: unknown): boolean {
     'rate limit',
     'too many requests',
     'deadline exceeded',
+    'internal',
+    'fetch failed',
+    'econnreset',
+    'etimedout',
+    'network',
   ];
   return phrases.some((p) => msg.includes(p));
 }
@@ -627,6 +583,36 @@ async function streamGeminiExtraction(
   }
 }
 
+async function atomicGeminiExtraction(
+  ai: GoogleGenAI,
+  model: string,
+  thinkingLevel: ThinkingLevel,
+  prompt: string,
+  timeoutMs: number
+): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(new Error(`Timeout after ${timeoutMs}ms`)),
+    timeoutMs
+  );
+  try {
+    const response = await ai.models.generateContent({
+      model,
+      contents: prompt,
+      config: {
+        systemInstruction: SYSTEM_INSTRUCTION,
+        responseMimeType: 'application/json',
+        responseSchema: DRUG_RESPONSE_SCHEMA,
+        thinkingConfig: { thinkingLevel },
+        abortSignal: controller.signal,
+      },
+    });
+    return (response.text ?? '').trim();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function generateDrugEntityWithFallback(
   ai: GoogleGenAI,
   prompt: string,
@@ -657,18 +643,17 @@ async function generateDrugEntityWithFallback(
     if (!shouldFallback) {
       throw primaryErr;
     }
-    jsonText = await streamGeminiExtraction(
+    jsonText = await atomicGeminiExtraction(
       ai,
       'gemini-3.1-flash-lite',
       ThinkingLevel.MINIMAL,
       prompt,
-      FALLBACK_TIMEOUT_MS,
-      FALLBACK_TIMEOUT_MS,
-      onProgress
+      FALLBACK_TIMEOUT_MS
     );
     if (!jsonText.trim()) {
       throw new Error('O modelo Gemini retornou uma resposta JSON vazia.');
     }
+    onProgress(jsonText.length);
     return mapJsonToDrugEntity(jsonText, lookup);
   }
 }
@@ -869,7 +854,7 @@ async function createApp() {
         return;
       }
       try {
-        const lookup = await lookupDrugBankAndPubChem(query);
+        const lookup = await lookupDrugBank(query);
         const sourceBadge = buildSourceBadge(lookup);
         const prompt = [
           `Extraia e estruture a ficha farmacológica completa para o fármaco solicitado: "${query}".`,
@@ -935,7 +920,7 @@ async function createApp() {
 
     try {
       sendEvent({ stage: 'lookup', query });
-      const lookup = await lookupDrugBankAndPubChem(query);
+      const lookup = await lookupDrugBank(query);
       const sourceBadge = buildSourceBadge(lookup);
       sendEvent({ stage: 'streaming', bytesReceived: 0, sourceBadge });
 

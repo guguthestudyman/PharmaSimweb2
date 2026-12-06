@@ -15,6 +15,7 @@ import {
   doc,
   getCountFromServer,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   onSnapshot,
@@ -44,9 +45,10 @@ import type {
 } from '../types/pharma';
 
 const profileSyncInFlight = new Map<string, Promise<void>>();
+const GUEST_SCOPE = 'guest';
 
-function pendingStorageKey(uid: string): string {
-  return `pharmasim_pending_drugs_v1_${uid}`;
+function pendingStorageKey(scope: string): string {
+  return `pharmasim_pending_drugs_v1_${scope}`;
 }
 
 export function loadPendingDrugs(uid: string): DrugEntity[] {
@@ -65,16 +67,52 @@ export function loadPendingDrugs(uid: string): DrugEntity[] {
   }
 }
 
-function savePendingDrugs(uid: string, drugs: DrugEntity[]): void {
-  if (typeof window === 'undefined' || !uid) return;
+function savePendingDrugs(scope: string, drugs: DrugEntity[]): void {
+  if (typeof window === 'undefined' || !scope) return;
   try {
     if (drugs.length === 0) {
-      window.localStorage.removeItem(pendingStorageKey(uid));
+      window.localStorage.removeItem(pendingStorageKey(scope));
     } else {
-      window.localStorage.setItem(pendingStorageKey(uid), JSON.stringify(drugs));
+      window.localStorage.setItem(pendingStorageKey(scope), JSON.stringify(drugs));
     }
   } catch {
     // Ignore storage quota errors
+  }
+}
+
+export function mergeUniqueDrugs(...lists: DrugEntity[][]): DrugEntity[] {
+  const seen = new Set<string>();
+  const merged: DrugEntity[] = [];
+  for (const list of lists) {
+    for (const item of list) {
+      if (!item || !item.id || seen.has(item.id)) continue;
+      seen.add(item.id);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+export function loadLocalDrugs(user: User | null): DrugEntity[] {
+  const userList = user?.uid ? loadPendingDrugs(user.uid) : [];
+  const guestList = loadPendingDrugs(GUEST_SCOPE);
+  return mergeUniqueDrugs(userList, guestList);
+}
+
+function upsertLocalDrug(scope: string, drug: DrugEntity): void {
+  const current = loadPendingDrugs(scope);
+  const next = [drug, ...current.filter((d) => d.id !== drug.id)];
+  savePendingDrugs(scope, next);
+}
+
+function removeLocalDrug(scope: string, drugId: string): void {
+  const safeId = sanitizeId(drugId, drugId);
+  const current = loadPendingDrugs(scope);
+  if (current.some((d) => d.id === safeId || d.id === drugId)) {
+    savePendingDrugs(
+      scope,
+      current.filter((d) => d.id !== safeId && d.id !== drugId)
+    );
   }
 }
 
@@ -211,12 +249,11 @@ export function sanitizeGenerativeMechanism(
 
 export function sanitizeDrugForFirestore(drug: DrugEntity, uid: string) {
   const safeId = sanitizeId(drug.id, `ai_drug_${Date.now()}`);
-  const safeOwnerId = sanitizeId(uid, uid);
   const cleanGenMech = sanitizeGenerativeMechanism(drug.generativeMechanism);
 
   const base = {
     id: safeId,
-    ownerId: safeOwnerId,
+    ownerId: uid,
     name: clampStr(String(drug.name ?? '').trim() || 'Fármaco Personalizado', 160),
     drugBankId: clampStr(String(drug.drugBankId ?? '').trim() || 'DrugBank', 40),
     isFeaturedDocDrug: false as const,
@@ -272,11 +309,15 @@ export function hasPasswordProvider(user: User | null): boolean {
   return user.providerData.some((p) => p.providerId === 'password');
 }
 
-export async function ensureUserProfile(user: User, displayNameOverride?: string): Promise<void> {
+export async function ensureUserProfile(
+  user: User,
+  displayNameOverride?: string,
+  forceServerCheck = false
+): Promise<void> {
   if (!user.emailVerified) return;
 
   const existingTask = profileSyncInFlight.get(user.uid);
-  if (existingTask && !displayNameOverride) {
+  if (existingTask && !displayNameOverride && !forceServerCheck) {
     return existingTask;
   }
 
@@ -291,10 +332,10 @@ export async function ensureUserProfile(user: User, displayNameOverride?: string
     );
 
     try {
-      const snap = await getDoc(userRef);
+      const snap = forceServerCheck ? await getDocFromServer(userRef) : await getDoc(userRef);
       if (!snap.exists()) {
         await setDoc(userRef, {
-          uid: sanitizeId(user.uid, user.uid),
+          uid: user.uid,
           displayName,
           email,
           googleLinked,
@@ -340,6 +381,7 @@ export async function ensureUserProfile(user: User, displayNameOverride?: string
             if (!isPermissionDeniedError(updateErr)) {
               throw updateErr;
             }
+            console.warn('User profile sync skipped due to permission check:', updateErr);
           }
         }
       }
@@ -362,14 +404,8 @@ async function writeCustomDrugDoc(
   user: User,
   safePayload: ReturnType<typeof sanitizeDrugForFirestore>
 ): Promise<void> {
-  const path = `users/${user.uid}/customDrugs/${safePayload.id}`;
   const ref = doc(db, 'users', user.uid, 'customDrugs', safePayload.id);
-  let existing;
-  try {
-    existing = await getDoc(ref);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
+  const existing = await getDoc(ref);
 
   if (existing.exists()) {
     const {
@@ -380,40 +416,31 @@ async function writeCustomDrugDoc(
       createdAtMillis: _cam,
       ...updatable
     } = safePayload;
-    try {
-      await updateDoc(ref, {
-        ...updatable,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, path);
-    }
+    await updateDoc(ref, {
+      ...updatable,
+      updatedAt: serverTimestamp(),
+    });
   } else {
-    try {
-      await setDoc(ref, {
-        ...safePayload,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, path);
-    }
+    await setDoc(ref, {
+      ...safePayload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
   }
 }
 
 export async function saveUserCustomDrug(
-  user: User,
+  user: User | null,
   drug: DrugEntity
 ): Promise<{ savedToCloud: boolean; drug: DrugEntity }> {
-  const safePayload = sanitizeDrugForFirestore(drug, user.uid);
+  const scope = user?.uid ?? GUEST_SCOPE;
+  const safePayload = sanitizeDrugForFirestore(drug, scope);
   const cleanDrug: DrugEntity = {
     ...safePayload,
   };
 
-  if (!user.emailVerified) {
-    const current = loadPendingDrugs(user.uid);
-    const next = [cleanDrug, ...current.filter((d) => d.id !== cleanDrug.id)];
-    savePendingDrugs(user.uid, next);
+  if (!user || !user.emailVerified) {
+    upsertLocalDrug(scope, cleanDrug);
     return { savedToCloud: false, drug: cleanDrug };
   }
 
@@ -424,74 +451,80 @@ export async function saveUserCustomDrug(
       tokenRes = await user.getIdTokenResult();
     }
     if (!tokenRes.claims.email_verified) {
-      const current = loadPendingDrugs(user.uid);
-      const next = [cleanDrug, ...current.filter((d) => d.id !== cleanDrug.id)];
-      savePendingDrugs(user.uid, next);
+      upsertLocalDrug(user.uid, cleanDrug);
       return { savedToCloud: false, drug: cleanDrug };
     }
   } catch {
-    // Proceed and let Firestore surface any auth/network issue
+    // Continue and attempt Firestore sync; fall back to local storage if rejected
   }
-
-  const path = `users/${user.uid}/customDrugs/${safePayload.id}`;
 
   try {
     await ensureUserProfile(user);
     await writeCustomDrugDoc(user, safePayload);
+    removeLocalDrug(user.uid, cleanDrug.id);
+    removeLocalDrug(GUEST_SCOPE, cleanDrug.id);
     return { savedToCloud: true, drug: cleanDrug };
   } catch (error) {
     if (isPermissionDeniedError(error)) {
       try {
         await user.getIdToken(true);
-        await ensureUserProfile(user);
+        await ensureUserProfile(user, undefined, true);
         await writeCustomDrugDoc(user, safePayload);
+        removeLocalDrug(user.uid, cleanDrug.id);
+        removeLocalDrug(GUEST_SCOPE, cleanDrug.id);
         return { savedToCloud: true, drug: cleanDrug };
       } catch (retryError) {
-        handleFirestoreError(retryError, OperationType.WRITE, path);
+        console.warn('DrugBank extraction persisted locally (Firestore sync skipped):', retryError);
+        upsertLocalDrug(user.uid, cleanDrug);
+        return { savedToCloud: false, drug: cleanDrug };
       }
     }
-    handleFirestoreError(error, OperationType.WRITE, path);
+    console.warn('DrugBank extraction persisted locally (Firestore sync unavailable):', error);
+    upsertLocalDrug(user.uid, cleanDrug);
+    return { savedToCloud: false, drug: cleanDrug };
   }
 }
 
 export async function syncPendingDrugsToCloud(user: User): Promise<number> {
   if (!user.emailVerified) return 0;
-  const pending = loadPendingDrugs(user.uid);
+  const pending = mergeUniqueDrugs(loadPendingDrugs(user.uid), loadPendingDrugs(GUEST_SCOPE));
   if (pending.length === 0) return 0;
 
-  await ensureUserProfile(user);
+  try {
+    await ensureUserProfile(user);
+  } catch (err) {
+    console.warn('Skipping background pending drugs sync:', err);
+    return 0;
+  }
+
   let synced = 0;
   for (const item of pending) {
     const safePayload = sanitizeDrugForFirestore(item, user.uid);
-    const path = `users/${user.uid}/customDrugs/${safePayload.id}`;
     try {
       await writeCustomDrugDoc(user, safePayload);
+      removeLocalDrug(user.uid, safePayload.id);
+      removeLocalDrug(GUEST_SCOPE, safePayload.id);
       synced += 1;
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, path);
+      console.warn(`Keeping custom drug ${safePayload.id} locally (cloud sync skipped):`, error);
     }
   }
-  savePendingDrugs(user.uid, []);
   return synced;
 }
 
-export async function deleteUserCustomDrug(user: User, drugId: string): Promise<void> {
+export async function deleteUserCustomDrug(user: User | null, drugId: string): Promise<void> {
   const safeId = sanitizeId(drugId, drugId);
-  const pending = loadPendingDrugs(user.uid);
-  if (pending.some((d) => d.id === safeId || d.id === drugId)) {
-    savePendingDrugs(
-      user.uid,
-      pending.filter((d) => d.id !== safeId && d.id !== drugId)
-    );
+  removeLocalDrug(GUEST_SCOPE, safeId);
+  if (user?.uid) {
+    removeLocalDrug(user.uid, safeId);
   }
 
-  if (!user.emailVerified) return;
+  if (!user || !user.emailVerified) return;
 
-  const path = `users/${user.uid}/customDrugs/${safeId}`;
   try {
     await deleteDoc(doc(db, 'users', user.uid, 'customDrugs', safeId));
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
+    console.warn(`Removed ${safeId} locally; cloud delete skipped:`, error);
   }
 }
 

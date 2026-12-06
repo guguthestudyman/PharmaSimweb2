@@ -163,8 +163,8 @@ service cloud.firestore {
         && isValidString(data.email, 3, 254)
         && data.googleLinked is bool
         && isValidString(data.googleEmail, 0, 254)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && (data.createdAt == request.time || data.createdAt is timestamp)
+        && (data.updatedAt == request.time || data.updatedAt is timestamp);
     }
 
     function isValidCustomDrug(data, userId, drugId) {
@@ -299,8 +299,8 @@ service cloud.firestore {
         && isValidString(data.cellBiochemSteps, 0, 2000)
         && isValidString(data.drugBankSourceNote, 0, 300)
         && (!('generativeMechanism' in data) || isValidGenerativeMechanism(data.generativeMechanism))
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && (data.createdAt == request.time || data.createdAt is timestamp)
+        && (data.updatedAt == request.time || data.updatedAt is timestamp);
     }
 
     function isValidUserFavorite(data, userId, drugId) {
@@ -324,8 +324,8 @@ service cloud.firestore {
         && data.ownerId == userId
         && data.ownerId == request.auth.uid
         && isValidString(data.drugName, 1, 160)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && (data.createdAt == request.time || data.createdAt is timestamp)
+        && (data.updatedAt == request.time || data.updatedAt is timestamp);
     }
 
     function isValidStudyNote(data, userId, drugId) {
@@ -356,8 +356,8 @@ service cloud.firestore {
         && isValidString(data.studyTag, 1, 20)
         && data.studyTag in ['GERAL', 'PROVA', 'PLANTAO', 'REVISAR']
         && isValidString(data.content, 0, 4000)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && (data.createdAt == request.time || data.createdAt is timestamp)
+        && (data.updatedAt == request.time || data.updatedAt is timestamp);
     }
 
     function isValidSavedSimulation(data, userId, simulationId) {
@@ -414,8 +414,8 @@ service cloud.firestore {
         && isValidString(data.cypModulator, 1, 20)
         && data.cypModulator in ['NORMAL', 'INHIBITOR', 'INDUCER']
         && isValidString(data.notes, 0, 500)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && (data.createdAt == request.time || data.createdAt is timestamp)
+        && (data.updatedAt == request.time || data.updatedAt is timestamp);
     }
 
     // --- Collection: /users/{userId} (PII Isolated, Owner-Only + Verified Admin Read) ---
@@ -466,8 +466,7 @@ service cloud.firestore {
           && isValidId(drugId)
           && isValidCustomDrug(incoming(), userId, drugId)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
-          && exists(/databases/$(database)/documents/users/$(userId));
+          && incoming().updatedAt == request.time;
 
         allow update: if isVerifiedUser()
           && isOwner(userId)
@@ -511,8 +510,7 @@ service cloud.firestore {
             'drugBankSourceNote',
             'generativeMechanism',
             'updatedAt'
-          ])
-          && exists(/databases/$(database)/documents/users/$(userId));
+          ]);
 
         allow delete: if isVerifiedUser()
           && isOwner(userId)
@@ -540,8 +538,7 @@ service cloud.firestore {
           && isValidId(drugId)
           && isValidUserFavorite(incoming(), userId, drugId)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
-          && exists(/databases/$(database)/documents/users/$(userId));
+          && incoming().updatedAt == request.time;
 
         allow update: if isVerifiedUser()
           && isOwner(userId)
@@ -555,8 +552,7 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'drugName',
             'updatedAt'
-          ])
-          && exists(/databases/$(database)/documents/users/$(userId));
+          ]);
 
         allow delete: if isVerifiedUser()
           && isOwner(userId)
@@ -584,8 +580,7 @@ service cloud.firestore {
           && isValidId(drugId)
           && isValidStudyNote(incoming(), userId, drugId)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
-          && exists(/databases/$(database)/documents/users/$(userId));
+          && incoming().updatedAt == request.time;
 
         allow update: if isVerifiedUser()
           && isOwner(userId)
@@ -601,8 +596,7 @@ service cloud.firestore {
             'studyTag',
             'content',
             'updatedAt'
-          ])
-          && exists(/databases/$(database)/documents/users/$(userId));
+          ]);
 
         allow delete: if isVerifiedUser()
           && isOwner(userId)
@@ -630,8 +624,7 @@ service cloud.firestore {
           && isValidId(simulationId)
           && isValidSavedSimulation(incoming(), userId, simulationId)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
-          && exists(/databases/$(database)/documents/users/$(userId));
+          && incoming().updatedAt == request.time;
 
         allow update: if isVerifiedUser()
           && isOwner(userId)
@@ -654,8 +647,7 @@ service cloud.firestore {
             'cypModulator',
             'notes',
             'updatedAt'
-          ])
-          && exists(/databases/$(database)/documents/users/$(userId));
+          ]);
 
         allow delete: if isVerifiedUser()
           && isOwner(userId)

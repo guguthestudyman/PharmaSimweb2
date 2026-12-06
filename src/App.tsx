@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Accessibility,
   Bot,
   FlaskConical,
+  HelpCircle,
   Home,
   Link2,
   Loader2,
@@ -40,7 +41,8 @@ import { filterCatalogDrugs, mergeCatalogDrugs } from './data/drugCatalogStore';
 import {
   deleteUserCustomDrug,
   ensureUserProfile,
-  loadPendingDrugs,
+  loadLocalDrugs,
+  mergeUniqueDrugs,
   saveUserCustomDrug,
   subscribeUserCustomDrugs,
   syncPendingDrugsToCloud,
@@ -67,10 +69,12 @@ import { AddDrugAiDialog, type AddDrugSaveResult } from './components/AddDrugAiD
 import { ClinicalAiConsultModal } from './components/ClinicalAiConsultModal';
 import { AuthScreen } from './components/AuthScreen';
 import { AccountModal } from './components/AccountModal';
+import { QuickGuideModal } from './components/QuickGuideModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 
 const THEME_STORAGE_KEY = 'pharmasim_dark_theme_v1';
+const QUICK_GUIDE_SEEN_KEY = 'pharmasim_quick_guide_seen_v1';
 
 function formatReadableFirestoreError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
@@ -174,8 +178,34 @@ export const App: React.FC = () => {
   const [consultAiOpen, setConsultAiOpen] = useState(false);
   const [consultSecondaryId, setConsultSecondaryId] = useState<string | undefined>(undefined);
 
+  // Quick Guide Modal state (auto-opens once for new users)
+  const [quickGuideOpen, setQuickGuideOpen] = useState(false);
+  const quickGuideCheckedRef = useRef(false);
+
   // Toast / Snackbar
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!authReady || (!currentUser && !guestMode) || quickGuideCheckedRef.current) return;
+    quickGuideCheckedRef.current = true;
+    try {
+      const seen = window.localStorage.getItem(QUICK_GUIDE_SEEN_KEY);
+      if (seen !== 'true') {
+        setQuickGuideOpen(true);
+      }
+    } catch {
+      setQuickGuideOpen(true);
+    }
+  }, [authReady, currentUser, guestMode]);
+
+  const closeQuickGuide = () => {
+    setQuickGuideOpen(false);
+    try {
+      window.localStorage.setItem(QUICK_GUIDE_SEEN_KEY, 'true');
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   useEffect(() => {
     const root = document.documentElement;
@@ -203,7 +233,7 @@ export const App: React.FC = () => {
         setAuthModalOpen(false);
         setGuestMode(false);
       } else {
-        setCustomDrugs([]);
+        setCustomDrugs(loadLocalDrugs(null));
         setFavorites(loadLocalFavorites(null));
         setStudyNotes(loadLocalStudyNotes(null));
         setSimulations(loadLocalSimulations(null));
@@ -220,6 +250,7 @@ export const App: React.FC = () => {
     if (!authReady) return;
 
     if (!currentUid || !currentUser) {
+      setCustomDrugs(loadLocalDrugs(null));
       setFavorites(loadLocalFavorites(null));
       setStudyNotes(loadLocalStudyNotes(null));
       setSimulations(loadLocalSimulations(null));
@@ -227,7 +258,7 @@ export const App: React.FC = () => {
     }
 
     if (!isEmailVerified) {
-      setCustomDrugs(loadPendingDrugs(currentUid));
+      setCustomDrugs(loadLocalDrugs(currentUser));
       setFavorites(loadLocalFavorites(currentUser));
       setStudyNotes(loadLocalStudyNotes(currentUser));
       setSimulations(loadLocalSimulations(currentUser));
@@ -252,10 +283,15 @@ export const App: React.FC = () => {
           subscribeUserCustomDrugs(
             currentUser,
             (drugs) => {
-              if (active) setCustomDrugs(drugs);
+              if (active) {
+                setCustomDrugs(mergeUniqueDrugs(drugs, loadLocalDrugs(currentUser)));
+              }
             },
             (err) => {
-              if (active) setToastMsg(formatReadableFirestoreError(err));
+              console.warn('Custom drugs cloud sync fallback to local storage:', err);
+              if (active) {
+                setCustomDrugs(loadLocalDrugs(currentUser));
+              }
             }
           ),
           subscribeUserFavorites(
@@ -361,11 +397,6 @@ export const App: React.FC = () => {
   };
 
   const openAiDialog = (prefill = '', autoTrigger = false) => {
-    if (!currentUser) {
-      setToastMsg('Entre ou crie uma conta para salvar seus próprios fármacos com segurança.');
-      setAuthModalOpen(true);
-      return;
-    }
     setAiPrefillQuery(prefill.trim());
     setAiAutoTrigger(autoTrigger && prefill.trim().length > 0);
     setAiDialogOpen(true);
@@ -377,70 +408,37 @@ export const App: React.FC = () => {
   };
 
   const handleDrugAdded = async (created: DrugEntity): Promise<AddDrugSaveResult> => {
-    if (!currentUser) {
-      setAuthModalOpen(true);
-      return {
-        savedToCloud: false,
-        error: 'Entre ou crie uma conta para salvar fármacos.',
-      };
-    }
     selectDrug(created);
-    try {
-      const result = await saveUserCustomDrug(currentUser, created);
-      if (result.savedToCloud) {
-        setCustomDrugs((prev) => [
-          result.drug,
-          ...prev.filter((d) => d.id !== result.drug.id),
-        ]);
-        setToastMsg(`${result.drug.name} salvo com segurança na sua conta.`);
-      } else {
-        setCustomDrugs(loadPendingDrugs(currentUser.uid));
-        setToastMsg(
-          `${result.drug.name} salvo localmente. Vincule seu Google ou confirme o e-mail para enviar à nuvem.`
-        );
-      }
-      return { savedToCloud: result.savedToCloud };
-    } catch (err) {
-      const readable = formatReadableFirestoreError(err);
-      setToastMsg(readable);
-      return { savedToCloud: false, error: readable };
-    }
+    const result = await saveUserCustomDrug(currentUser, created);
+    setCustomDrugs((prev) => mergeUniqueDrugs([result.drug], prev));
+    setToastMsg(
+      result.savedToCloud
+        ? `${result.drug.name} extraído do DrugBank e salvo na sua conta.`
+        : `${result.drug.name} extraído do DrugBank e pronto para simulação!`
+    );
+    return { savedToCloud: result.savedToCloud };
   };
 
   const handleDeleteCustomDrug = (drug: DrugEntity) => {
-    if (!drug.isAiGenerated || !currentUser) return;
+    if (!drug.isAiGenerated) return;
     if (selectedDrugId === drug.id) {
       setSelectedDrugId('pretomanid');
     }
+    setCustomDrugs((prev) => prev.filter((d) => d.id !== drug.id));
     void (async () => {
-      try {
-        await deleteUserCustomDrug(currentUser, drug.id);
-        if (!currentUser.emailVerified) {
-          setCustomDrugs(loadPendingDrugs(currentUser.uid));
-        }
-        setToastMsg(`${drug.name} removido da sua conta.`);
-      } catch (err) {
-        setToastMsg(formatReadableFirestoreError(err));
-      }
+      await deleteUserCustomDrug(currentUser, drug.id);
+      setToastMsg(`${drug.name} removido.`);
     })();
   };
 
   const handleUpdateCustomDrug = async (updated: DrugEntity): Promise<void> => {
-    if (!updated.isAiGenerated || !currentUser) return;
-    try {
-      const result = await saveUserCustomDrug(currentUser, updated);
-      if (result.savedToCloud) {
-        setCustomDrugs((prev) =>
-          prev.some((d) => d.id === result.drug.id)
-            ? prev.map((d) => (d.id === result.drug.id ? result.drug : d))
-            : prev
-        );
-      } else {
-        setCustomDrugs(loadPendingDrugs(currentUser.uid));
-      }
-    } catch (err) {
-      setToastMsg(formatReadableFirestoreError(err));
-    }
+    if (!updated.isAiGenerated) return;
+    const result = await saveUserCustomDrug(currentUser, updated);
+    setCustomDrugs((prev) =>
+      prev.some((d) => d.id === result.drug.id)
+        ? prev.map((d) => (d.id === result.drug.id ? result.drug : d))
+        : mergeUniqueDrugs([result.drug], prev)
+    );
   };
 
   const handleToggleFavorite = (drug: DrugEntity) => {
@@ -606,6 +604,17 @@ export const App: React.FC = () => {
           {selectedDrug ? `PharmaSim · ${selectedDrug.name}` : 'PharmaSim'}
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setQuickGuideOpen(true)}
+            className="flex items-center gap-1.5 rounded-xl border border-outline bg-surface-variant/60 px-2.5 sm:px-3 min-h-[38px] text-xs font-semibold text-ink hover:bg-surface-variant transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            title="Abrir Guia Rápido"
+            aria-label="Abrir Guia Rápido"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-primary" />
+            <span className="hidden sm:inline">Guia</span>
+          </button>
+
           <button
             type="button"
             onClick={() => openClinicalAi()}
@@ -911,6 +920,15 @@ export const App: React.FC = () => {
           onCloseModal={() => setAuthModalOpen(false)}
         />
       )}
+
+      {/* Quick Guide Onboarding Modal */}
+      <QuickGuideModal
+        open={quickGuideOpen}
+        onClose={closeQuickGuide}
+        onGoToSimulator={() => setRoute(MainDestination.SIMULATOR)}
+        onGoToTable={() => setRoute(MainDestination.TABLE)}
+        onOpenClinicalAi={() => openClinicalAi()}
+      />
 
       {/* Offline Connectivity Banner */}
       <OfflineIndicator />
